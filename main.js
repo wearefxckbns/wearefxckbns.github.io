@@ -208,6 +208,14 @@ const frameLongEdges = {
     '4k': 3840,
     '8k': 7680,
 };
+const frameLabels = {
+    screen: 'Theo màn hình',
+    hd: 'HD',
+    fullhd: 'Full HD',
+    '2k': '2K',
+    '4k': '4K',
+    '8k': '8K',
+};
 function resize() {
     const clientWidth = Math.max(1, canvasElement.clientWidth);
     const clientHeight = Math.max(1, canvasElement.clientHeight);
@@ -356,7 +364,7 @@ function frame(now) {
     frames++;
     if (now - lastStatsTime >= 500) {
         const fps = Math.round((frames * 1000) / (now - lastStatsTime));
-        statsText.textContent = `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · ${fps} FPS · HDR ${hdrElement.checked ? 'bật' : 'tắt'}`;
+        statsText.textContent = `Khung hình: ${frameLabels[frameModeElement.value]} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · ${fps} FPS · HDR ${hdrElement.checked ? 'bật' : 'tắt'}`;
         frames = 0;
         lastStatsTime = now;
     }
