@@ -60,11 +60,55 @@
         line-height: 1.45;
         color: rgba(238, 244, 255, 0.78);
       }
+
+      .panel[hidden],
+      .open-panel[hidden] {
+        display: none;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .close-panel,
+      .open-panel {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        color: #eef4ff;
+        cursor: pointer;
+      }
+
+      .close-panel {
+        width: 28px;
+        height: 28px;
+        font-size: 18px;
+        line-height: 1;
+      }
+
+      .open-panel {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        z-index: 2;
+        padding: 8px 12px;
+        backdrop-filter: blur(12px);
+      }
     </style>
   </head>
   <body>
     <canvas id="scene" aria-label="WebGL 3D shader canvas"></canvas>
-    <section class="panel" aria-label="Cài đặt hiển thị">
+    <button id="openPanel" class="open-panel" type="button" hidden>outframe</button>
+    <section id="panel" class="panel" aria-label="Cài đặt hiển thị">
+      <div class="panel-head">
+        <span>outframe</span>
+        <button id="closePanel" class="close-panel" type="button" aria-label="Đóng cài đặt">×</button>
+      </div>
       <label>
         Cài đặt khung hình
         <select id="frameMode">

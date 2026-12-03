@@ -3,13 +3,19 @@ const canvas = document.querySelector('#scene');
 const frameModeSelect = document.querySelector('#frameMode');
 const hdrToggle = document.querySelector('#hdrToggle');
 const statsElement = document.querySelector('#stats');
-if (!canvas || !frameModeSelect || !hdrToggle || !statsElement) {
+const panelElement = document.querySelector('#panel');
+const closePanelButton = document.querySelector('#closePanel');
+const openPanelButton = document.querySelector('#openPanel');
+if (!canvas || !frameModeSelect || !hdrToggle || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
     throw new Error('Required page elements not found.');
 }
 const canvasElement = canvas;
 const frameModeElement = frameModeSelect;
 const hdrElement = hdrToggle;
 const statsText = statsElement;
+const panel = panelElement;
+const closePanel = closePanelButton;
+const openPanel = openPanelButton;
 const context = canvasElement.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -23,6 +29,14 @@ if (!context) {
 }
 const gl = context;
 const floatColorBuffer = gl.getExtension('EXT_color_buffer_float');
+closePanel.addEventListener('click', () => {
+    panel.hidden = true;
+    openPanel.hidden = false;
+});
+openPanel.addEventListener('click', () => {
+    panel.hidden = false;
+    openPanel.hidden = true;
+});
 function compileShader(type, source) {
     const shader = gl.createShader(type);
     if (!shader) {
