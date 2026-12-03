@@ -1,13 +1,19 @@
-import { fragmentShader, vertexShader } from './shaders.js';
+import { backgroundFragmentShader, backgroundVertexShader, objectFragmentShader, objectVertexShader, tonemapFragmentShader, tonemapVertexShader, } from './shaders.js';
 const canvas = document.querySelector('#scene');
-if (!canvas) {
-    throw new Error('Canvas #scene not found.');
+const frameModeSelect = document.querySelector('#frameMode');
+const hdrToggle = document.querySelector('#hdrToggle');
+const statsElement = document.querySelector('#stats');
+if (!canvas || !frameModeSelect || !hdrToggle || !statsElement) {
+    throw new Error('Required page elements not found.');
 }
 const canvasElement = canvas;
+const frameModeElement = frameModeSelect;
+const hdrElement = hdrToggle;
+const statsText = statsElement;
 const context = canvasElement.getContext('webgl2', {
     alpha: false,
     antialias: false,
-    depth: false,
+    depth: true,
     stencil: false,
     powerPreference: 'high-performance',
 });
@@ -16,6 +22,7 @@ if (!context) {
     throw new Error('WebGL 2.0 is not available.');
 }
 const gl = context;
+const floatColorBuffer = gl.getExtension('EXT_color_buffer_float');
 function compileShader(type, source) {
     const shader = gl.createShader(type);
     if (!shader) {
@@ -30,9 +37,9 @@ function compileShader(type, source) {
     }
     return shader;
 }
-function createProgram() {
-    const vertex = compileShader(gl.VERTEX_SHADER, vertexShader);
-    const fragment = compileShader(gl.FRAGMENT_SHADER, fragmentShader);
+function createProgram(vertexSource, fragmentSource) {
+    const vertex = compileShader(gl.VERTEX_SHADER, vertexSource);
+    const fragment = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
     const program = gl.createProgram();
     if (!program) {
         throw new Error('Could not create WebGL program.');
@@ -49,40 +56,310 @@ function createProgram() {
     }
     return program;
 }
-const program = createProgram();
-const positionLocation = gl.getAttribLocation(program, 'a_position');
-const timeLocation = gl.getUniformLocation(program, 'u_time');
-const resolutionLocation = gl.getUniformLocation(program, 'u_resolution');
-const mouseLocation = gl.getUniformLocation(program, 'u_mouse');
-const positionBuffer = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+function createBuffer(data) {
+    const buffer = gl.createBuffer();
+    if (!buffer) {
+        throw new Error('Could not create WebGL buffer.');
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return buffer;
+}
+function identity() {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+}
+function multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+        for (let row = 0; row < 4; row++) {
+            out[col * 4 + row] =
+                a[row] * b[col * 4] +
+                    a[4 + row] * b[col * 4 + 1] +
+                    a[8 + row] * b[col * 4 + 2] +
+                    a[12 + row] * b[col * 4 + 3];
+        }
+    }
+    return out;
+}
+function perspective(fovY, aspect, near, far) {
+    const f = 1 / Math.tan(fovY / 2);
+    const rangeInv = 1 / (near - far);
+    const out = new Float32Array(16);
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (near + far) * rangeInv;
+    out[11] = -1;
+    out[14] = 2 * near * far * rangeInv;
+    return out;
+}
+function translation(x, y, z) {
+    const out = identity();
+    out[12] = x;
+    out[13] = y;
+    out[14] = z;
+    return out;
+}
+function rotationX(angle) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+}
+function rotationY(angle) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+}
+function scale(value) {
+    return new Float32Array([value, 0, 0, 0, 0, value, 0, 0, 0, 0, value, 0, 0, 0, 0, 1]);
+}
+const backgroundProgram = createProgram(backgroundVertexShader, backgroundFragmentShader);
+const objectProgram = createProgram(objectVertexShader, objectFragmentShader);
+const tonemapProgram = createProgram(tonemapVertexShader, tonemapFragmentShader);
+const backgroundPosition = gl.getAttribLocation(backgroundProgram, 'a_position');
+const backgroundTime = gl.getUniformLocation(backgroundProgram, 'u_time');
+const backgroundResolution = gl.getUniformLocation(backgroundProgram, 'u_resolution');
+const backgroundMouse = gl.getUniformLocation(backgroundProgram, 'u_mouse');
+const objectPosition = gl.getAttribLocation(objectProgram, 'a_position');
+const objectNormal = gl.getAttribLocation(objectProgram, 'a_normal');
+const objectColor = gl.getAttribLocation(objectProgram, 'a_color');
+const objectMvp = gl.getUniformLocation(objectProgram, 'u_mvp');
+const objectModel = gl.getUniformLocation(objectProgram, 'u_model');
+const objectCamera = gl.getUniformLocation(objectProgram, 'u_cameraPosition');
+const objectTime = gl.getUniformLocation(objectProgram, 'u_time');
+const tonemapPosition = gl.getAttribLocation(tonemapProgram, 'a_position');
+const tonemapTexture = gl.getUniformLocation(tonemapProgram, 'u_texture');
+const tonemapHdr = gl.getUniformLocation(tonemapProgram, 'u_hdr');
+const fullscreenBuffer = createBuffer(new Float32Array([-1, -1, 3, -1, -1, 3]));
+const cubePositions = new Float32Array([
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, -1, 1, 1, 1, 1, -1, 1, 1,
+    1, -1, -1, -1, -1, -1, -1, 1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1,
+    -1, -1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, -1, 1, 1, -1, 1, -1,
+    1, -1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, -1, 1, 1, 1,
+    -1, 1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, 1, 1, -1, -1, 1, -1,
+    -1, -1, -1, 1, -1, -1, 1, -1, 1, -1, -1, -1, 1, -1, 1, -1, -1, 1,
+]);
+const cubeNormals = new Float32Array([
+    0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1,
+    0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1,
+    -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0,
+    1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0,
+    0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0,
+    0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0,
+]);
+const cubeColors = new Float32Array([
+    0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0,
+    0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95,
+    0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75,
+    1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3,
+    1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25,
+    0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95,
+]);
+const cubePositionBuffer = createBuffer(cubePositions);
+const cubeNormalBuffer = createBuffer(cubeNormals);
+const cubeColorBuffer = createBuffer(cubeColors);
+let framebuffer = null;
+let colorTexture = null;
+let depthBuffer = null;
+let framebufferWidth = 0;
+let framebufferHeight = 0;
+let framebufferReady = false;
+function resizeFramebuffer(width, height) {
+    if (framebufferReady && width === framebufferWidth && height === framebufferHeight) {
+        return;
+    }
+    if (framebuffer)
+        gl.deleteFramebuffer(framebuffer);
+    if (colorTexture)
+        gl.deleteTexture(colorTexture);
+    if (depthBuffer)
+        gl.deleteRenderbuffer(depthBuffer);
+    framebuffer = gl.createFramebuffer();
+    colorTexture = gl.createTexture();
+    depthBuffer = gl.createRenderbuffer();
+    framebufferReady = false;
+    if (!framebuffer || !colorTexture || !depthBuffer) {
+        return;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, colorTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (floatColorBuffer) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    }
+    else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthBuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTexture, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthBuffer);
+    framebufferReady = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    framebufferWidth = width;
+    framebufferHeight = height;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+const frameLongEdges = {
+    hd: 1280,
+    fullhd: 1920,
+    '2k': 2560,
+    '4k': 3840,
+    '8k': 7680,
+};
+function resize() {
+    const clientWidth = Math.max(1, canvasElement.clientWidth);
+    const clientHeight = Math.max(1, canvasElement.clientHeight);
+    const aspect = clientWidth / clientHeight;
+    const mode = frameModeElement.value;
+    let width;
+    let height;
+    if (mode === 'screen') {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.floor(clientWidth * dpr);
+        height = Math.floor(clientHeight * dpr);
+    }
+    else {
+        const longEdge = frameLongEdges[mode];
+        if (aspect >= 1) {
+            width = longEdge;
+            height = Math.round(longEdge / aspect);
+        }
+        else {
+            height = longEdge;
+            width = Math.round(longEdge * aspect);
+        }
+    }
+    const maxViewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const viewportScale = Math.min(1, maxViewport[0] / width, maxViewport[1] / height);
+    width = Math.max(1, Math.floor(width * viewportScale));
+    height = Math.max(1, Math.floor(height * viewportScale));
+    for (let attempt = 0; attempt < 3; attempt++) {
+        if (canvasElement.width !== width || canvasElement.height !== height) {
+            canvasElement.width = width;
+            canvasElement.height = height;
+        }
+        const bufferWidth = gl.drawingBufferWidth;
+        const bufferHeight = gl.drawingBufferHeight;
+        if (bufferWidth >= width && bufferHeight >= height) {
+            break;
+        }
+        const scaleFactor = Math.min(bufferWidth / width, bufferHeight / height);
+        width = Math.max(1, Math.floor(width * scaleFactor));
+        height = Math.max(1, Math.floor(height * scaleFactor));
+    }
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    resizeFramebuffer(gl.drawingBufferWidth, gl.drawingBufferHeight);
+}
 const mouse = { x: 0.5, y: 0.5 };
+let dragging = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let manualX = 0;
+let manualY = 0;
+let cameraDistance = 5.2;
+canvasElement.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    canvasElement.setPointerCapture(event.pointerId);
+});
 canvasElement.addEventListener('pointermove', (event) => {
     const rect = canvasElement.getBoundingClientRect();
     mouse.x = (event.clientX - rect.left) / rect.width;
     mouse.y = 1 - (event.clientY - rect.top) / rect.height;
-});
-function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(1, Math.floor(canvasElement.clientWidth * dpr));
-    const height = Math.max(1, Math.floor(canvasElement.clientHeight * dpr));
-    if (canvasElement.width !== width || canvasElement.height !== height) {
-        canvasElement.width = width;
-        canvasElement.height = height;
+    if (dragging) {
+        manualY += (event.clientX - lastPointerX) * 0.01;
+        manualX += (event.clientY - lastPointerY) * 0.01;
+        manualX = Math.max(-1.2, Math.min(1.2, manualX));
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
     }
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-}
-function frame(now) {
-    resize();
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+});
+canvasElement.addEventListener('pointerup', () => {
+    dragging = false;
+});
+canvasElement.addEventListener('pointercancel', () => {
+    dragging = false;
+});
+canvasElement.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    cameraDistance = Math.max(3, Math.min(9, cameraDistance + event.deltaY * 0.005));
+}, { passive: false });
+function bindFullscreen(positionLocation) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, fullscreenBuffer);
     gl.enableVertexAttribArray(positionLocation);
     gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform1f(timeLocation, now * 0.001);
-    gl.uniform2f(resolutionLocation, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.uniform2f(mouseLocation, mouse.x, mouse.y);
+}
+function renderScene(time) {
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebufferReady ? framebuffer : null);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0.02, 0.03, 0.08, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(backgroundProgram);
+    bindFullscreen(backgroundPosition);
+    gl.uniform1f(backgroundTime, time);
+    gl.uniform2f(backgroundResolution, width, height);
+    gl.uniform2f(backgroundMouse, mouse.x, mouse.y);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.useProgram(objectProgram);
+    const aspect = width / Math.max(height, 1);
+    const projection = perspective(Math.PI / 4, aspect, 0.1, 100);
+    const view = translation(0, 0, -cameraDistance);
+    const model = multiply(multiply(rotationY(time * 0.55 + manualY), rotationX(0.45 + manualX)), scale(0.9));
+    const mvp = multiply(projection, multiply(view, model));
+    gl.uniformMatrix4fv(objectMvp, false, mvp);
+    gl.uniformMatrix4fv(objectModel, false, model);
+    gl.uniform3f(objectCamera, 0, 0, cameraDistance);
+    gl.uniform1f(objectTime, time);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubePositionBuffer);
+    gl.enableVertexAttribArray(objectPosition);
+    gl.vertexAttribPointer(objectPosition, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeNormalBuffer);
+    gl.enableVertexAttribArray(objectNormal);
+    gl.vertexAttribPointer(objectNormal, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeColorBuffer);
+    gl.enableVertexAttribArray(objectColor);
+    gl.vertexAttribPointer(objectColor, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 36);
+}
+function renderTonemap() {
+    if (!framebufferReady || !colorTexture) {
+        return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(tonemapProgram);
+    bindFullscreen(tonemapPosition);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, colorTexture);
+    gl.uniform1i(tonemapTexture, 0);
+    gl.uniform1f(tonemapHdr, hdrElement.checked ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+let frames = 0;
+let lastStatsTime = performance.now();
+function frame(now) {
+    resize();
+    const time = now * 0.001;
+    renderScene(time);
+    renderTonemap();
+    frames++;
+    if (now - lastStatsTime >= 500) {
+        const fps = Math.round((frames * 1000) / (now - lastStatsTime));
+        statsText.textContent = `${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · ${fps} FPS · HDR ${hdrElement.checked ? 'bật' : 'tắt'}`;
+        frames = 0;
+        lastStatsTime = now;
+    }
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
