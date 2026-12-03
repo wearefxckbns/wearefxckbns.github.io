@@ -4,10 +4,12 @@ const frameModeSelect = document.querySelector('#frameMode');
 const hdrSelect = document.querySelector('#hdrMode');
 const fpsSelect = document.querySelector('#fpsMode');
 const statsElement = document.querySelector('#stats');
+const benchmarkButton = document.querySelector('#benchmarkButton');
+const benchmarkResult = document.querySelector('#benchmarkResult');
 const panelElement = document.querySelector('#panel');
 const closePanelButton = document.querySelector('#closePanel');
 const openPanelButton = document.querySelector('#openPanel');
-if (!canvas || !frameModeSelect || !hdrSelect || !fpsSelect || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
+if (!canvas || !frameModeSelect || !hdrSelect || !fpsSelect || !statsElement || !benchmarkButton || !benchmarkResult || !panelElement || !closePanelButton || !openPanelButton) {
     throw new Error('Required page elements not found.');
 }
 const canvasElement = canvas;
@@ -15,6 +17,8 @@ const frameModeElement = frameModeSelect;
 const hdrElement = hdrSelect;
 const fpsElement = fpsSelect;
 const statsText = statsElement;
+const benchmarkBtn = benchmarkButton;
+const benchmarkText = benchmarkResult;
 const panel = panelElement;
 const closePanel = closePanelButton;
 const openPanel = openPanelButton;
@@ -432,10 +436,43 @@ function renderTonemap() {
 let frames = 0;
 let lastStatsTime = performance.now();
 let lastRenderTime = 0;
+let benchmarkRunning = false;
+let benchmarkStartTime = 0;
+let benchmarkLastFrameTime = 0;
+let benchmarkFrameTimes = [];
+const benchmarkDurationMs = 8000;
+function finishBenchmark(now) {
+    benchmarkRunning = false;
+    benchmarkBtn.disabled = false;
+    benchmarkBtn.textContent = 'Đo hiệu năng';
+    const duration = Math.max(1, now - benchmarkStartTime);
+    const frameCount = benchmarkFrameTimes.length;
+    if (frameCount === 0) {
+        benchmarkText.textContent = 'Không đo được khung hình nào.';
+        return;
+    }
+    const sorted = [...benchmarkFrameTimes].sort((a, b) => a - b);
+    const averageFps = (frameCount * 1000) / duration;
+    const averageMs = benchmarkFrameTimes.reduce((sum, value) => sum + value, 0) / frameCount;
+    const p99Ms = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))];
+    const lowFps = 1000 / Math.max(p99Ms, 0.01);
+    const megapixels = (gl.drawingBufferWidth * gl.drawingBufferHeight) / 1000000;
+    const score = Math.round(megapixels * averageFps);
+    benchmarkText.textContent = `Kết quả: TB ${averageFps.toFixed(1)} FPS · 1% low ${lowFps.toFixed(1)} FPS · ${averageMs.toFixed(1)} ms/khung · ${megapixels.toFixed(2)} MP · Điểm ${score}`;
+}
+benchmarkBtn.addEventListener('click', () => {
+    benchmarkRunning = true;
+    benchmarkStartTime = performance.now();
+    benchmarkLastFrameTime = 0;
+    benchmarkFrameTimes = [];
+    benchmarkBtn.disabled = true;
+    benchmarkBtn.textContent = 'Đang đo…';
+    benchmarkText.textContent = 'Đang đo hiệu năng trong 8 giây…';
+});
 function frame(now) {
     const targetFps = Number(fpsElement.value);
     const minFrameInterval = 1000 / targetFps;
-    if (now - lastRenderTime < minFrameInterval - 0.5) {
+    if (!benchmarkRunning && now - lastRenderTime < minFrameInterval - 0.5) {
         requestAnimationFrame(frame);
         return;
     }
@@ -444,6 +481,15 @@ function frame(now) {
     const time = now * 0.001;
     renderScene(time);
     renderTonemap();
+    if (benchmarkRunning) {
+        if (benchmarkLastFrameTime > 0) {
+            benchmarkFrameTimes.push(now - benchmarkLastFrameTime);
+        }
+        benchmarkLastFrameTime = now;
+        if (now - benchmarkStartTime >= benchmarkDurationMs) {
+            finishBenchmark(now);
+        }
+    }
     frames++;
     if (now - lastStatsTime >= 500) {
         const fps = Math.round((frames * 1000) / (now - lastStatsTime));
