@@ -63,7 +63,7 @@
 
       .panel[hidden],
       .open-panel[hidden] {
-        display: none;
+        display: none !important;
       }
 
       .panel-head {
@@ -138,6 +138,21 @@
       </label>
       <div id="stats" class="stats">Đang khởi tạo…</div>
     </section>
+    <script>
+      const panelBox = document.getElementById('panel');
+      const closePanelBtn = document.getElementById('closePanel');
+      const openPanelBtn = document.getElementById('openPanel');
+
+      closePanelBtn?.addEventListener('click', () => {
+        panelBox.hidden = true;
+        openPanelBtn.hidden = false;
+      });
+
+      openPanelBtn?.addEventListener('click', () => {
+        panelBox.hidden = false;
+        openPanelBtn.hidden = true;
+      });
+    </script>
     <script type="module" src="./main.js"></script>
   </body>
 </html>
