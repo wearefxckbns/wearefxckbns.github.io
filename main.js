@@ -177,7 +177,7 @@ function createCubeColors() {
         const y = cubePositions[vertex * 3 + 1];
         const z = cubePositions[vertex * 3 + 2];
         const tint = cubeFaceTints[Math.floor(vertex / 6)];
-        colors.push(Math.min(1.25, tint[0] * 0.72 + (x + 1) * 0.16), Math.min(1.25, tint[1] * 0.72 + (y + 1) * 0.16), Math.min(1.25, tint[2] * 0.72 + (z + 1) * 0.16));
+        colors.push(Math.min(1.25, tint[0] * 0.9 + (x + 1) * 0.08), Math.min(1.25, tint[1] * 0.9 + (y + 1) * 0.08), Math.min(1.25, tint[2] * 0.9 + (z + 1) * 0.08));
     }
     return new Float32Array(colors);
 }
@@ -185,6 +185,16 @@ const cubeColors = createCubeColors();
 const cubePositionBuffer = createBuffer(cubePositions);
 const cubeNormalBuffer = createBuffer(cubeNormals);
 const cubeColorBuffer = createBuffer(cubeColors);
+const cubeEdgePositions = new Float32Array([
+    -1, -1, 1, 1, -1, 1, 1, -1, 1, 1, 1, 1, 1, 1, 1, -1, 1, 1, -1, 1, 1, -1, -1, 1,
+    -1, -1, -1, 1, -1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, -1, 1, -1, -1, 1, -1, -1, -1, -1,
+    -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1,
+]);
+const cubeEdgeNormals = new Float32Array(Array.from({ length: 24 }, () => [0, 0, 1]).flat());
+const cubeEdgeColors = new Float32Array(Array.from({ length: 24 }, () => [1.15, 1.15, 1.15]).flat());
+const cubeEdgePositionBuffer = createBuffer(cubeEdgePositions);
+const cubeEdgeNormalBuffer = createBuffer(cubeEdgeNormals);
+const cubeEdgeColorBuffer = createBuffer(cubeEdgeColors);
 let framebuffer = null;
 let colorTexture = null;
 let depthBuffer = null;
@@ -294,17 +304,39 @@ let lastPointerX = 0;
 let lastPointerY = 0;
 let manualX = 0;
 let manualY = 0;
-let cameraDistance = 6.8;
+let cameraDistance = 5.8;
+const activePointers = new Map();
+let pinchDistance = 0;
+function currentPinchDistance() {
+    const points = Array.from(activePointers.values());
+    if (points.length < 2)
+        return 0;
+    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+}
 canvasElement.addEventListener('pointerdown', (event) => {
-    dragging = true;
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    dragging = activePointers.size === 1;
     lastPointerX = event.clientX;
     lastPointerY = event.clientY;
+    pinchDistance = currentPinchDistance();
     canvasElement.setPointerCapture(event.pointerId);
 });
 canvasElement.addEventListener('pointermove', (event) => {
     const rect = canvasElement.getBoundingClientRect();
     mouse.x = (event.clientX - rect.left) / rect.width;
     mouse.y = 1 - (event.clientY - rect.top) / rect.height;
+    if (activePointers.has(event.pointerId)) {
+        activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (activePointers.size === 2) {
+        const nextPinchDistance = currentPinchDistance();
+        if (pinchDistance > 0 && nextPinchDistance > 0) {
+            cameraDistance = Math.max(4, Math.min(11, cameraDistance * (pinchDistance / nextPinchDistance)));
+        }
+        pinchDistance = nextPinchDistance;
+        dragging = false;
+        return;
+    }
     if (dragging) {
         manualY += (event.clientX - lastPointerX) * 0.01;
         manualX += (event.clientY - lastPointerY) * 0.01;
@@ -313,12 +345,13 @@ canvasElement.addEventListener('pointermove', (event) => {
         lastPointerY = event.clientY;
     }
 });
-canvasElement.addEventListener('pointerup', () => {
-    dragging = false;
-});
-canvasElement.addEventListener('pointercancel', () => {
-    dragging = false;
-});
+function endPointer(event) {
+    activePointers.delete(event.pointerId);
+    pinchDistance = currentPinchDistance();
+    dragging = activePointers.size === 1;
+}
+canvasElement.addEventListener('pointerup', endPointer);
+canvasElement.addEventListener('pointercancel', endPointer);
 canvasElement.addEventListener('wheel', (event) => {
     event.preventDefault();
     cameraDistance = Math.max(4, Math.min(11, cameraDistance + event.deltaY * 0.005));
@@ -347,9 +380,9 @@ function renderScene(time) {
     gl.depthMask(true);
     gl.useProgram(objectProgram);
     const aspect = width / Math.max(height, 1);
-    const projection = perspective(aspect < 1 ? Math.PI / 3 : Math.PI / 4, aspect, 0.1, 100);
+    const projection = perspective(aspect < 1 ? Math.PI * 0.31 : Math.PI / 4, aspect, 0.1, 100);
     const view = translation(0, 0, -cameraDistance);
-    const model = multiply(multiply(rotationY(time * 0.45 + manualY), rotationX(0.45 + manualX)), scale(0.78));
+    const model = multiply(multiply(rotationY(time * 0.45 + manualY), rotationX(0.45 + manualX)), scale(0.95));
     const mvp = multiply(projection, multiply(view, model));
     gl.uniformMatrix4fv(objectMvp, false, mvp);
     gl.uniformMatrix4fv(objectModel, false, model);
@@ -365,6 +398,16 @@ function renderScene(time) {
     gl.enableVertexAttribArray(objectColor);
     gl.vertexAttribPointer(objectColor, 3, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 36);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeEdgePositionBuffer);
+    gl.enableVertexAttribArray(objectPosition);
+    gl.vertexAttribPointer(objectPosition, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeEdgeNormalBuffer);
+    gl.enableVertexAttribArray(objectNormal);
+    gl.vertexAttribPointer(objectNormal, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeEdgeColorBuffer);
+    gl.enableVertexAttribArray(objectColor);
+    gl.vertexAttribPointer(objectColor, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, 24);
 }
 function renderTonemap() {
     if (!framebufferReady || !colorTexture) {

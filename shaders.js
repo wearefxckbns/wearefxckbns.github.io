@@ -130,10 +130,10 @@ void main() {
   float pulse = 0.94 + 0.06 * sin(u_time * 1.2);
   vec3 gradient = 0.5 + 0.5 * sin(v_worldPosition * 2.2 + u_time * 0.35);
 
-  vec3 color = v_color * (0.32 + diffuse * 1.05) * pulse;
-  color += gradient * 0.12;
-  color += specular * vec3(0.75, 0.72, 0.68);
-  color += rim * vec3(0.35, 0.5, 0.9);
+  vec3 color = v_color * (0.22 + diffuse * 1.15) * pulse;
+  color += gradient * 0.05;
+  color += specular * vec3(0.5, 0.48, 0.45);
+  color += rim * vec3(0.5, 0.65, 1.0);
 
   outColor = vec4(color, 1.0);
 }
