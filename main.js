@@ -162,14 +162,26 @@ const cubeNormals = new Float32Array([
     0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0,
     0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0,
 ]);
-const cubeColors = new Float32Array([
-    0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0, 0.25, 0.55, 1.0,
-    0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95, 0.65, 0.3, 0.95,
-    0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75, 0.2, 0.85, 0.75,
-    1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3, 1.0, 0.45, 0.3,
-    1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25, 1.0, 0.8, 0.25,
-    0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95, 0.35, 0.45, 0.95,
-]);
+const cubeFaceTints = [
+    [0.35, 0.65, 1.0],
+    [0.75, 0.4, 1.0],
+    [0.25, 0.9, 0.8],
+    [1.0, 0.5, 0.35],
+    [1.0, 0.85, 0.3],
+    [0.45, 0.55, 1.0],
+];
+function createCubeColors() {
+    const colors = [];
+    for (let vertex = 0; vertex < cubePositions.length / 3; vertex++) {
+        const x = cubePositions[vertex * 3];
+        const y = cubePositions[vertex * 3 + 1];
+        const z = cubePositions[vertex * 3 + 2];
+        const tint = cubeFaceTints[Math.floor(vertex / 6)];
+        colors.push(Math.min(1.25, tint[0] * 0.72 + (x + 1) * 0.16), Math.min(1.25, tint[1] * 0.72 + (y + 1) * 0.16), Math.min(1.25, tint[2] * 0.72 + (z + 1) * 0.16));
+    }
+    return new Float32Array(colors);
+}
+const cubeColors = createCubeColors();
 const cubePositionBuffer = createBuffer(cubePositions);
 const cubeNormalBuffer = createBuffer(cubeNormals);
 const cubeColorBuffer = createBuffer(cubeColors);
@@ -282,7 +294,7 @@ let lastPointerX = 0;
 let lastPointerY = 0;
 let manualX = 0;
 let manualY = 0;
-let cameraDistance = 5.2;
+let cameraDistance = 6.8;
 canvasElement.addEventListener('pointerdown', (event) => {
     dragging = true;
     lastPointerX = event.clientX;
@@ -309,7 +321,7 @@ canvasElement.addEventListener('pointercancel', () => {
 });
 canvasElement.addEventListener('wheel', (event) => {
     event.preventDefault();
-    cameraDistance = Math.max(3, Math.min(9, cameraDistance + event.deltaY * 0.005));
+    cameraDistance = Math.max(4, Math.min(11, cameraDistance + event.deltaY * 0.005));
 }, { passive: false });
 function bindFullscreen(positionLocation) {
     gl.bindBuffer(gl.ARRAY_BUFFER, fullscreenBuffer);
@@ -335,9 +347,9 @@ function renderScene(time) {
     gl.depthMask(true);
     gl.useProgram(objectProgram);
     const aspect = width / Math.max(height, 1);
-    const projection = perspective(Math.PI / 4, aspect, 0.1, 100);
+    const projection = perspective(aspect < 1 ? Math.PI / 3 : Math.PI / 4, aspect, 0.1, 100);
     const view = translation(0, 0, -cameraDistance);
-    const model = multiply(multiply(rotationY(time * 0.55 + manualY), rotationX(0.45 + manualX)), scale(0.9));
+    const model = multiply(multiply(rotationY(time * 0.45 + manualY), rotationX(0.45 + manualX)), scale(0.78));
     const mvp = multiply(projection, multiply(view, model));
     gl.uniformMatrix4fv(objectMvp, false, mvp);
     gl.uniformMatrix4fv(objectModel, false, model);

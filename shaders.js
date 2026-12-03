@@ -124,14 +124,16 @@ void main() {
   float diffuse = max(dot(normal, lightDirection), 0.0);
 
   vec3 halfway = normalize(lightDirection + viewDirection);
-  float specular = pow(max(dot(normal, halfway), 0.0), 64.0);
+  float specular = pow(max(dot(normal, halfway), 0.0), 42.0);
 
-  float rim = pow(1.0 - max(dot(normal, viewDirection), 0.0), 3.0);
-  float pulse = 0.9 + 0.1 * sin(u_time * 1.4);
+  float rim = pow(1.0 - max(dot(normal, viewDirection), 0.0), 2.4);
+  float pulse = 0.94 + 0.06 * sin(u_time * 1.2);
+  vec3 gradient = 0.5 + 0.5 * sin(v_worldPosition * 2.2 + u_time * 0.35);
 
-  vec3 color = v_color * (0.18 + diffuse * 1.25) * pulse;
-  color += specular * vec3(1.4, 1.35, 1.2);
-  color += rim * vec3(0.25, 0.45, 0.85);
+  vec3 color = v_color * (0.32 + diffuse * 1.05) * pulse;
+  color += gradient * 0.12;
+  color += specular * vec3(0.75, 0.72, 0.68);
+  color += rim * vec3(0.35, 0.5, 0.9);
 
   outColor = vec4(color, 1.0);
 }
