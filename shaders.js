@@ -154,17 +154,38 @@ in vec2 v_uv;
 out vec4 outColor;
 
 uniform sampler2D u_texture;
-uniform float u_hdr;
+uniform int u_hdrMode;
+uniform float u_exposure;
 
 vec3 aces(vec3 color) {
   return clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
 }
 
+vec3 toBt2020(vec3 color) {
+  mat3 matrix = mat3(
+    0.6274, 0.0691, 0.0164,
+    0.3293, 0.9195, 0.0880,
+    0.0433, 0.0114, 0.8956
+  );
+  return matrix * color;
+}
+
+vec3 pqStyleCurve(vec3 color) {
+  vec3 mapped = color / (1.0 + color);
+  return pow(clamp(mapped, 0.0, 1.0), vec3(0.42));
+}
+
 void main() {
   vec3 color = texture(u_texture, v_uv).rgb;
 
-  if (u_hdr > 0.5) {
+  if (u_hdrMode == 1) {
     color = aces(color * 1.15);
+    color = pow(color, vec3(1.0 / 2.2));
+  } else if (u_hdrMode == 2) {
+    color = pqStyleCurve(toBt2020(color * 1.2));
+  } else if (u_hdrMode == 3) {
+    color = pqStyleCurve(toBt2020(color * u_exposure));
+    color = aces(color * 1.08);
     color = pow(color, vec3(1.0 / 2.2));
   } else {
     color = clamp(color, 0.0, 1.0);

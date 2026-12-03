@@ -1,18 +1,18 @@
 import { backgroundFragmentShader, backgroundVertexShader, objectFragmentShader, objectVertexShader, tonemapFragmentShader, tonemapVertexShader, } from './shaders.js';
 const canvas = document.querySelector('#scene');
 const frameModeSelect = document.querySelector('#frameMode');
-const hdrToggle = document.querySelector('#hdrToggle');
+const hdrSelect = document.querySelector('#hdrMode');
 const fpsSelect = document.querySelector('#fpsMode');
 const statsElement = document.querySelector('#stats');
 const panelElement = document.querySelector('#panel');
 const closePanelButton = document.querySelector('#closePanel');
 const openPanelButton = document.querySelector('#openPanel');
-if (!canvas || !frameModeSelect || !hdrToggle || !fpsSelect || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
+if (!canvas || !frameModeSelect || !hdrSelect || !fpsSelect || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
     throw new Error('Required page elements not found.');
 }
 const canvasElement = canvas;
 const frameModeElement = frameModeSelect;
-const hdrElement = hdrToggle;
+const hdrElement = hdrSelect;
 const fpsElement = fpsSelect;
 const statsText = statsElement;
 const panel = panelElement;
@@ -144,7 +144,8 @@ const objectCamera = gl.getUniformLocation(objectProgram, 'u_cameraPosition');
 const objectTime = gl.getUniformLocation(objectProgram, 'u_time');
 const tonemapPosition = gl.getAttribLocation(tonemapProgram, 'a_position');
 const tonemapTexture = gl.getUniformLocation(tonemapProgram, 'u_texture');
-const tonemapHdr = gl.getUniformLocation(tonemapProgram, 'u_hdr');
+const tonemapHdrMode = gl.getUniformLocation(tonemapProgram, 'u_hdrMode');
+const tonemapExposure = gl.getUniformLocation(tonemapProgram, 'u_exposure');
 const fullscreenBuffer = createBuffer(new Float32Array([-1, -1, 3, -1, -1, 3]));
 const cubePositions = new Float32Array([
     -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, -1, 1, 1, 1, 1, -1, 1, 1,
@@ -422,7 +423,9 @@ function renderTonemap() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, colorTexture);
     gl.uniform1i(tonemapTexture, 0);
-    gl.uniform1f(tonemapHdr, hdrElement.checked ? 1 : 0);
+    const hdrModeValue = hdrElement.value === 'hdr' ? 1 : hdrElement.value === 'hdr10' ? 2 : hdrElement.value === 'hdr10plus' ? 3 : 0;
+    gl.uniform1i(tonemapHdrMode, hdrModeValue);
+    gl.uniform1f(tonemapExposure, 1.05 + 0.18 * Math.sin(performance.now() * 0.0007));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 let frames = 0;
@@ -443,7 +446,7 @@ function frame(now) {
     frames++;
     if (now - lastStatsTime >= 500) {
         const fps = Math.round((frames * 1000) / (now - lastStatsTime));
-        statsText.textContent = `Khung hình: ${frameLabels[frameModeElement.value]} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · ${fps} FPS · HDR ${hdrElement.checked ? 'bật' : 'tắt'}`;
+        statsText.textContent = `Khung hình: ${frameLabels[frameModeElement.value]} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · ${fps} FPS · HDR ${hdrElement.selectedOptions[0]?.textContent ?? hdrElement.value}`;
         frames = 0;
         lastStatsTime = now;
     }
