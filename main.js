@@ -304,7 +304,7 @@ let lastPointerX = 0;
 let lastPointerY = 0;
 let manualX = 0;
 let manualY = 0;
-let cameraDistance = 5.8;
+let cameraDistance = 5.6;
 const activePointers = new Map();
 let pinchDistance = 0;
 function currentPinchDistance() {
@@ -380,9 +380,9 @@ function renderScene(time) {
     gl.depthMask(true);
     gl.useProgram(objectProgram);
     const aspect = width / Math.max(height, 1);
-    const projection = perspective(aspect < 1 ? Math.PI * 0.31 : Math.PI / 4, aspect, 0.1, 100);
+    const projection = perspective(aspect < 1 ? Math.PI * 0.36 : Math.PI / 4, aspect, 0.1, 100);
     const view = translation(0, 0, -cameraDistance);
-    const model = multiply(multiply(rotationY(time * 0.45 + manualY), rotationX(0.45 + manualX)), scale(0.95));
+    const model = multiply(multiply(rotationY(time * 0.45 + manualY), rotationX(0.45 + manualX)), scale(1.08));
     const mvp = multiply(projection, multiply(view, model));
     gl.uniformMatrix4fv(objectMvp, false, mvp);
     gl.uniformMatrix4fv(objectModel, false, model);
