@@ -2,16 +2,18 @@ import { backgroundFragmentShader, backgroundVertexShader, objectFragmentShader,
 const canvas = document.querySelector('#scene');
 const frameModeSelect = document.querySelector('#frameMode');
 const hdrToggle = document.querySelector('#hdrToggle');
+const fpsSelect = document.querySelector('#fpsMode');
 const statsElement = document.querySelector('#stats');
 const panelElement = document.querySelector('#panel');
 const closePanelButton = document.querySelector('#closePanel');
 const openPanelButton = document.querySelector('#openPanel');
-if (!canvas || !frameModeSelect || !hdrToggle || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
+if (!canvas || !frameModeSelect || !hdrToggle || !fpsSelect || !statsElement || !panelElement || !closePanelButton || !openPanelButton) {
     throw new Error('Required page elements not found.');
 }
 const canvasElement = canvas;
 const frameModeElement = frameModeSelect;
 const hdrElement = hdrToggle;
+const fpsElement = fpsSelect;
 const statsText = statsElement;
 const panel = panelElement;
 const closePanel = closePanelButton;
@@ -370,7 +372,15 @@ function renderTonemap() {
 }
 let frames = 0;
 let lastStatsTime = performance.now();
+let lastRenderTime = 0;
 function frame(now) {
+    const targetFps = Number(fpsElement.value);
+    const minFrameInterval = 1000 / targetFps;
+    if (now - lastRenderTime < minFrameInterval - 0.5) {
+        requestAnimationFrame(frame);
+        return;
+    }
+    lastRenderTime = now;
     resize();
     const time = now * 0.001;
     renderScene(time);
