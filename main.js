@@ -424,7 +424,7 @@ function renderTonemap() {
     gl.bindTexture(gl.TEXTURE_2D, colorTexture);
     gl.uniform1i(tonemapTexture, 0);
     const hdrModeValue = hdrElement.value === 'hdr' ? 1 : hdrElement.value === 'hdr10' ? 2 : hdrElement.value === 'hdr10plus' ? 3 : 0;
-    gl.uniform1i(tonemapHdrMode, hdrModeValue);
+    gl.uniform1f(tonemapHdrMode, hdrModeValue);
     gl.uniform1f(tonemapExposure, 1.05 + 0.18 * Math.sin(performance.now() * 0.0007));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
