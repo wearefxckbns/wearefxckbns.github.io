@@ -367,6 +367,7 @@ function renderScene(time) {
     const height = gl.drawingBufferHeight;
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebufferReady ? framebuffer : null);
     gl.viewport(0, 0, width, height);
+    gl.depthMask(true);
     gl.clearColor(0.02, 0.03, 0.08, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
